@@ -1,0 +1,9 @@
+# Core app dependencies (enough to run the server in mock mode).
+# The AI pipeline dependencies are installed by setup.sh / setup.bat
+# (PyTorch + requirements-hunyuan.txt + the vendored Hunyuan3D-2 repo).
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+pillow>=10.0
+numpy
+trimesh>=4.0

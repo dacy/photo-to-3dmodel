@@ -1,0 +1,23 @@
+# Dependencies of the vendored Hunyuan3D-2 code (hy3dgen package).
+# This is the upstream requirements.txt minus training/demo-only extras
+# (gradio etc.), so the install stays lean.
+ninja
+pybind11
+diffusers
+einops
+opencv-python
+transformers
+omegaconf
+pyyaml
+scikit-image
+tqdm
+accelerate
+
+# Mesh processing
+pymeshlab
+pygltflib
+xatlas
+
+# Background removal
+rembg
+onnxruntime

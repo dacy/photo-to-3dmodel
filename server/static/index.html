@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo → 3D Model</title>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+<style>
+  :root {
+    --bg: #101318; --panel: #1a1f27; --panel2: #222834; --border: #2e3644;
+    --text: #e6ebf2; --muted: #8b96a5; --accent: #4f8ef7; --accent2: #37c98b;
+    --danger: #e5645f; --warn: #e0a83f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 20px 64px; }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+  h1 { font-size: 22px; margin: 0; }
+  .badge {
+    font-size: 12px; padding: 3px 10px; border-radius: 20px;
+    border: 1px solid var(--border); color: var(--muted);
+  }
+  .badge.mock { border-color: var(--warn); color: var(--warn); }
+  .badge.real { border-color: var(--accent2); color: var(--accent2); }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+  .panel h2 { font-size: 15px; margin: 0 0 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .views { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 500px) { .views { grid-template-columns: repeat(2, 1fr); } }
+  .slot {
+    position: relative; aspect-ratio: 3/4; border: 1.5px dashed var(--border);
+    border-radius: 10px; background: var(--panel2); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; overflow: hidden; transition: border-color .15s;
+  }
+  .slot:hover, .slot.drag { border-color: var(--accent); }
+  .slot .label { font-size: 13px; color: var(--muted); }
+  .slot .req { color: var(--accent); font-size: 11px; }
+  .slot img.preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .slot .clear {
+    position: absolute; top: 6px; right: 6px; z-index: 2; display: none;
+    background: rgba(0,0,0,.65); color: #fff; border: 0; border-radius: 50%;
+    width: 24px; height: 24px; cursor: pointer; font-size: 13px; line-height: 1;
+  }
+  .slot.filled .clear { display: block; }
+  .slot input { display: none; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-top: 14px; }
+  .opt label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+  .opt input[type=number], .opt select {
+    width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--panel2); color: var(--text); font-size: 14px;
+  }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-top: 10px; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .hint { font-size: 12px; color: var(--muted); margin: 4px 0 0 24px; }
+  button.primary {
+    margin-top: 18px; width: 100%; padding: 12px; font-size: 16px; font-weight: 600;
+    color: #fff; background: var(--accent); border: 0; border-radius: 10px; cursor: pointer;
+  }
+  button.primary:disabled { opacity: .45; cursor: not-allowed; }
+  .progress { margin-top: 16px; display: none; }
+  .progress.active { display: block; }
+  .bar { height: 8px; background: var(--panel2); border-radius: 6px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .4s; }
+  .status { font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 20px; }
+  .status.error { color: var(--danger); }
+  model-viewer { width: 100%; height: 380px; background: var(--panel2); border-radius: 10px; }
+  .viewer-empty {
+    height: 380px; border: 1.5px dashed var(--border); border-radius: 10px;
+    display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px;
+  }
+  .result-actions { display: flex; gap: 10px; margin-top: 12px; }
+  .result-actions a {
+    flex: 1; text-align: center; padding: 10px; border-radius: 8px; text-decoration: none;
+    font-weight: 600; color: var(--text); background: var(--panel2); border: 1px solid var(--border);
+  }
+  .result-actions a:hover { border-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; }
+  td .st-done { color: var(--accent2); } td .st-failed { color: var(--danger); }
+  td .st-running, td .st-queued { color: var(--warn); }
+  td a { color: var(--accent); text-decoration: none; }
+  .history-panel { margin-top: 20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Photo → 3D Model</h1>
+    <span id="pipelineBadge" class="badge">connecting…</span>
+    <span id="gpuBadge" class="badge" style="display:none"></span>
+  </header>
+  <p class="sub">Drop in a front photo (plus back / left / right if you have them) and generate a 3D model locally. More views = better geometry.</p>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>1 · Photos</h2>
+      <div class="views" id="views"></div>
+
+      <h2 style="margin-top:20px">2 · Options</h2>
+      <div class="opts">
+        <div class="opt"><label for="steps">Diffusion steps</label><input type="number" id="steps" min="1" max="100"></div>
+        <div class="opt"><label for="octree">Octree resolution (detail)</label><input type="number" id="octree" min="16" max="512" step="16"></div>
+        <div class="opt"><label for="guidance">Guidance scale</label><input type="number" id="guidance" min="0" max="20" step="0.5"></div>
+        <div class="opt"><label for="seed">Seed</label><input type="number" id="seed" value="1234"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="texture"> Paint texture (slow on 8 GB VRAM)</label>
+      <div class="hint">Requires the compiled texture extensions — run setup with <code>--texture</code>. Untextured shape generation is much faster; start there.</div>
+      <label class="check"><input type="checkbox" id="rembg" checked> Remove photo backgrounds automatically</label>
+
+      <button class="primary" id="generateBtn" disabled>Generate 3D model</button>
+
+      <div class="progress" id="progress">
+        <div class="bar"><div id="barFill"></div></div>
+        <div class="status" id="statusText"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>3 · Result</h2>
+      <div id="viewerBox"><div class="viewer-empty">The generated model will appear here</div></div>
+      <div class="result-actions" id="resultActions" style="display:none">
+        <a id="downloadLink" href="#" download>⬇ Download GLB</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel history-panel">
+    <h2>History</h2>
+    <table>
+      <thead><tr><th>Job</th><th>Views</th><th>Status</th><th></th></tr></thead>
+      <tbody id="historyBody"><tr><td colspan="4" style="color:var(--muted)">No jobs yet</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const VIEWS = [
+  { name: "front", required: true },
+  { name: "back" }, { name: "left" }, { name: "right" },
+];
+const files = {};
+let polling = null;
+
+function el(id) { return document.getElementById(id); }
+
+function buildSlots() {
+  const container = el("views");
+  for (const v of VIEWS) {
+    const slot = document.createElement("div");
+    slot.className = "slot"; slot.id = "slot-" + v.name;
+    slot.innerHTML = `
+      <input type="file" accept="image/*">
+      <button class="clear" title="Remove">×</button>
+      <div class="label">${v.name[0].toUpperCase() + v.name.slice(1)}</div>
+      ${v.required ? '<div class="req">required</div>' : '<div class="req" style="color:var(--muted)">optional</div>'}`;
+    const input = slot.querySelector("input");
+    slot.addEventListener("click", (e) => { if (e.target.tagName !== "BUTTON") input.click(); });
+    input.addEventListener("change", () => setFile(v.name, input.files[0]));
+    slot.querySelector(".clear").addEventListener("click", (e) => { e.stopPropagation(); setFile(v.name, null); input.value = ""; });
+    slot.addEventListener("dragover", (e) => { e.preventDefault(); slot.classList.add("drag"); });
+    slot.addEventListener("dragleave", () => slot.classList.remove("drag"));
+    slot.addEventListener("drop", (e) => {
+      e.preventDefault(); slot.classList.remove("drag");
+      if (e.dataTransfer.files[0]) setFile(v.name, e.dataTransfer.files[0]);
+    });
+    container.appendChild(slot);
+  }
+}
+
+function setFile(name, file) {
+  const slot = el("slot-" + name);
+  slot.querySelector("img.preview")?.remove();
+  if (file) {
+    files[name] = file;
+    const img = document.createElement("img");
+    img.className = "preview";
+    img.src = URL.createObjectURL(file);
+    slot.prepend(img);
+    slot.classList.add("filled");
+  } else {
+    delete files[name];
+    slot.classList.remove("filled");
+  }
+  el("generateBtn").disabled = !files.front;
+}
+
+async function loadHealth() {
+  try {
+    const h = await (await fetch("/api/health")).json();
+    const badge = el("pipelineBadge");
+    if (h.pipeline === "mock") {
+      badge.textContent = "MOCK MODE — placeholder meshes";
+      badge.className = "badge mock";
+      badge.title = h.mock_reason || "";
+    } else {
+      badge.textContent = h.pipeline_description || h.pipeline;
+      badge.className = "badge real";
+    }
+    if (h.gpu) {
+      const g = el("gpuBadge");
+      g.style.display = "";
+      g.textContent = `${h.gpu.name} · ${h.gpu.vram_gb} GB`;
+    }
+    el("steps").value = h.defaults.steps;
+    el("octree").value = h.defaults.octree_resolution;
+    el("guidance").value = h.defaults.guidance_scale;
+  } catch (e) {
+    el("pipelineBadge").textContent = "server unreachable";
+  }
+}
+
+async function generate() {
+  const fd = new FormData();
+  for (const [name, f] of Object.entries(files)) fd.append(name, f);
+  fd.append("steps", el("steps").value);
+  fd.append("octree_resolution", el("octree").value);
+  fd.append("guidance_scale", el("guidance").value);
+  fd.append("seed", el("seed").value);
+  fd.append("texture", el("texture").checked);
+  fd.append("remove_background", el("rembg").checked);
+
+  el("generateBtn").disabled = true;
+  el("progress").classList.add("active");
+  setStatus("Submitting…", false);
+
+  try {
+    const resp = await fetch("/api/jobs", { method: "POST", body: fd });
+    if (!resp.ok) throw new Error((await resp.json()).detail || resp.statusText);
+    const job = await resp.json();
+    pollJob(job.id);
+  } catch (e) {
+    setStatus("Error: " + e.message, true);
+    el("generateBtn").disabled = false;
+  }
+}
+
+function setStatus(text, isError) {
+  const s = el("statusText");
+  s.textContent = text;
+  s.className = "status" + (isError ? " error" : "");
+}
+
+function pollJob(id) {
+  clearInterval(polling);
+  polling = setInterval(async () => {
+    try {
+      const job = await (await fetch("/api/jobs/" + id)).json();
+      el("barFill").style.width = (job.progress * 100).toFixed(0) + "%";
+      setStatus(job.message, job.status === "failed");
+      if (job.status === "done") {
+        clearInterval(polling);
+        el("generateBtn").disabled = !files.front;
+        showModel(job.model_url);
+        refreshHistory();
+      } else if (job.status === "failed") {
+        clearInterval(polling);
+        el("generateBtn").disabled = !files.front;
+        refreshHistory();
+      }
+    } catch (e) { /* transient; keep polling */ }
+  }, 1000);
+}
+
+function showModel(url) {
+  const box = el("viewerBox");
+  if (customElements.get("model-viewer")) {
+    box.innerHTML = `<model-viewer src="${url}" camera-controls auto-rotate shadow-intensity="1" exposure="0.9"></model-viewer>`;
+  } else {
+    box.innerHTML = `<div class="viewer-empty">Preview unavailable offline — download the GLB below</div>`;
+  }
+  el("resultActions").style.display = "";
+  el("downloadLink").href = url;
+}
+
+async function refreshHistory() {
+  try {
+    const jobs = await (await fetch("/api/jobs")).json();
+    const body = el("historyBody");
+    if (!jobs.length) return;
+    body.innerHTML = jobs.slice(0, 20).map((j) => `
+      <tr>
+        <td>${j.id}</td>
+        <td>${(j.views || []).join(", ")}</td>
+        <td><span class="st-${j.status}">${j.status}</span></td>
+        <td>${j.status === "done" ? `<a href="${j.model_url}" download>GLB</a>
+             <a href="#" onclick="showModel('${j.model_url}');return false;">view</a>` : ""}</td>
+      </tr>`).join("");
+  } catch (e) { /* ignore */ }
+}
+
+buildSlots();
+loadHealth();
+refreshHistory();
+el("generateBtn").addEventListener("click", generate);
+</script>
+</body>
+</html>

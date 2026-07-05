@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# App data
+outputs/
+vendor/
+*.glb
+!server/static/*.glb
+
+# Model caches
+.cache/
+u2net.onnx
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
