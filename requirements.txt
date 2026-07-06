@@ -1,6 +1,15 @@
 # Core app dependencies (enough to run the server in mock mode).
-# The AI pipeline dependencies are installed by setup.sh / setup.bat
-# (PyTorch + requirements-hunyuan.txt + the vendored Hunyuan3D-2 repo).
+#
+# NOTE: The recommended install path is uv, which reads pyproject.toml
+# (see README "Quickstart"). These requirements files are a plain-pip
+# fallback for people who don't want uv; they mirror the [project] and
+# [project.optional-dependencies].ai sections of pyproject.toml.
+#
+# Plain-pip fallback:
+#   python -m venv .venv && . .venv/bin/activate
+#   pip install -r requirements.txt
+#   pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+#   pip install -r requirements-hunyuan.txt
 fastapi>=0.110
 uvicorn[standard]>=0.29
 python-multipart>=0.0.9

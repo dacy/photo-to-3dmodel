@@ -22,14 +22,18 @@ mobile/iOS app can call (stage 2).
 - **RAM**: 16 GB minimum, **24–32 GB recommended** if you enable texturing
   (model weights are streamed from system RAM to fit in 8 GB VRAM)
 - **Disk**: ~15 GB (Python env + model weights, downloaded on first run)
-- **OS**: Windows 10/11 or Linux; **Python 3.10 or 3.11**; `git`
+- **OS**: Windows 10/11 or Linux; `git`. Python is handled by uv (installed
+  automatically by the setup script) — you don't need to install Python yourself.
 - A recent NVIDIA driver (anything that supports CUDA 12.x)
 
 ## Quickstart
 
+Dependencies are managed with [uv](https://astral.sh/uv). The setup script
+installs uv automatically if you don't have it — you just run it.
+
 ```bash
 # Linux / WSL
-./setup.sh          # one-time: venv + PyTorch + dependencies + pipeline code
+./setup.sh          # one-time: uv installs Python 3.11, PyTorch, deps + pipeline code
 ./run.sh            # start the server
 ```
 
@@ -38,6 +42,11 @@ mobile/iOS app can call (stage 2).
 setup.bat
 run.bat
 ```
+
+Under the hood, `setup.sh` runs `uv sync --extra ai` (creating a `.venv/` and
+pulling the correct CUDA build of PyTorch) and `run.sh` runs
+`uv run --no-sync python -m server.main`. You never have to activate a venv
+or manage the PyTorch index yourself.
 
 Then open **http://127.0.0.1:8000**, drop in a front photo (back/left/right
 optional), and click **Generate 3D model**. The first generation downloads
@@ -78,6 +87,14 @@ mesh generator — useful for developing the UI or the future iOS client on
 any machine. The UI shows a clear "MOCK MODE" badge. If the real pipeline
 can't load (missing CUDA, missing deps), the server also falls back to mock
 and tells you why in the badge and in `/api/health`.
+
+Mock mode needs none of the AI dependencies, so you can try it without the
+heavy setup — just install the core deps and run:
+
+```bash
+uv sync          # core deps only (no PyTorch)
+./run.sh --mock
+```
 
 ## The API (what the iOS app will use)
 
@@ -138,6 +155,16 @@ authentication yet; keep it on a trusted network.
   Run `./run.sh --real` to see the full error and stack trace instead.
 - **First run is slow to start** — it's downloading ~5 GB of weights to
   `~/.cache/huggingface`. Watch the server console for progress.
+- **`uv: command not found` after setup** — the installer added uv to
+  `~/.local/bin`; open a new terminal, or `export PATH="$HOME/.local/bin:$PATH"`.
+
+## Without uv (advanced)
+
+uv is only a convenience. If you'd rather use plain pip, the dependency
+lists in `requirements.txt` / `requirements-hunyuan.txt` mirror
+`pyproject.toml` — see the commented fallback commands at the top of
+`requirements.txt`, then clone `vendor/Hunyuan3D-2` yourself and run
+`python -m server.main`.
 
 ## License note
 

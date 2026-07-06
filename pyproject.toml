@@ -1,0 +1,65 @@
+[project]
+name = "photo-to-3dmodel"
+version = "0.1.0"
+description = "Turn a few photos into a 3D model locally on a consumer GPU"
+readme = "README.md"
+requires-python = ">=3.10,<3.12"
+
+# Core dependencies — enough to run the server (mock mode needs nothing else).
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "python-multipart>=0.0.9",
+    "pillow>=10.0",
+    "numpy",
+    "trimesh>=4.0",
+]
+
+[project.optional-dependencies]
+# The AI pipeline (Hunyuan3D-2mv shape generation). Installed with:
+#   uv sync --extra ai
+# torch/torchvision come from the CUDA 12.4 index configured below, which
+# has wheels for RTX 20-series (Turing) and newer.
+ai = [
+    "torch==2.6.0",
+    "torchvision==0.21.0",
+    "ninja",
+    "pybind11",
+    "diffusers",
+    "einops",
+    "opencv-python",
+    "transformers",
+    "omegaconf",
+    "pyyaml",
+    "scikit-image",
+    "tqdm",
+    "accelerate",
+    "pymeshlab",
+    "pygltflib",
+    "xatlas",
+    "rembg",
+    "onnxruntime",
+]
+
+# The texture stage additionally needs two CUDA/C++ extensions compiled from
+# the vendored Hunyuan3D-2 checkout. Those are built and installed directly by
+# `setup.sh --texture` / `setup.bat --texture` via
+#   uv pip install --no-build-isolation <extension-dir>
+# (community prebuilt wheels don't support RTX 20-series, so they must be built
+# locally), and they are not declared here because their source only exists
+# after the repo is cloned.
+
+[tool.uv]
+# Application project: run from source, not built as a distributable package.
+package = false
+
+# Dedicated index for CUDA PyTorch wheels. `explicit = true` means it is used
+# ONLY for the packages mapped to it below — everything else stays on PyPI.
+[[tool.uv.index]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu124" }
+torchvision = { index = "pytorch-cu124" }
