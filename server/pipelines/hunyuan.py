@@ -91,8 +91,16 @@ class HunyuanPipeline:
         if self.settings.enable_flashvdm:
             # 'mc' marching cubes needs no extra compiled deps (dmc needs diso).
             pipeline.enable_flashvdm(mc_algo="mc")
-        if self.settings.low_vram:
-            pipeline.enable_model_cpu_offload()
+        # NOTE: we deliberately do NOT call pipeline.enable_model_cpu_offload()
+        # here. The shape pipeline's implementation of it is broken upstream
+        # (it references a nonexistent `self.components`, and it also flips
+        # `self.device` to "cpu" while __call__ still reads `self.device`,
+        # causing device-mismatch errors). Shape generation peaks around
+        # 5-6 GB in fp16, so it runs directly on the GPU on an 8 GB card.
+        # VRAM for the two-stage run is instead managed by moving the shape
+        # pipeline to the CPU before the (heavier) texture stage — see
+        # generate(). The texture pipeline's offload is a separate, working
+        # implementation that delegates to real diffusers pipelines.
         self._shape_pipeline = pipeline
         return pipeline
 
@@ -143,6 +151,10 @@ class HunyuanPipeline:
         import torch
 
         pipeline = self._load_shape_pipeline(report)
+        # A previous job may have parked the shape pipeline on the CPU to make
+        # room for the texture stage; make sure it's back on the GPU.
+        if self.settings.device.startswith("cuda"):
+            pipeline.to("cuda")
 
         # 1) Background removal. The model expects RGBA with the object cut
         # out; only skip when the photo already has an alpha channel.
@@ -201,6 +213,14 @@ class HunyuanPipeline:
         # 4) Optional texture painting, conditioned on the front photo.
         if params.texture:
             try:
+                # Free the shape pipeline from VRAM so the texture models fit
+                # alongside it on an 8 GB card (shape ~6 GB + texture ~3.5 GB
+                # would otherwise OOM). It's moved back to the GPU at the start
+                # of the next job.
+                if self.settings.low_vram and self.settings.device.startswith("cuda"):
+                    self._shape_pipeline.to("cpu")
+                    torch.cuda.empty_cache()
+                    gc.collect()
                 paint = self._load_paint_pipeline(report)
                 report(
                     "texture",
