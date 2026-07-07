@@ -74,6 +74,10 @@
     height: 380px; border: 1.5px dashed var(--border); border-radius: 10px;
     display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px;
   }
+  .warnbox {
+    display: none; margin-top: 12px; padding: 10px 12px; font-size: 13.5px;
+    border: 1px solid var(--warn); border-radius: 8px; color: var(--warn);
+  }
   .result-actions { display: flex; gap: 10px; margin-top: 12px; }
   .result-actions a {
     flex: 1; text-align: center; padding: 10px; border-radius: 8px; text-decoration: none;
@@ -125,8 +129,11 @@
     <div class="panel">
       <h2>3 · Result</h2>
       <div id="viewerBox"><div class="viewer-empty">The generated model will appear here</div></div>
+      <div class="warnbox" id="resultWarning"></div>
       <div class="result-actions" id="resultActions" style="display:none">
-        <a id="downloadLink" href="#" download>⬇ Download GLB</a>
+        <a id="downloadGlb" href="#" download>⬇ GLB</a>
+        <a id="downloadObj" href="#" download title="OBJ + MTL + texture, zipped">⬇ OBJ (zip)</a>
+        <a id="downloadStl" href="#" download title="Geometry only — for 3D printing">⬇ STL</a>
       </div>
     </div>
   </div>
@@ -257,7 +264,7 @@ function pollJob(id) {
       if (job.status === "done") {
         clearInterval(polling);
         el("generateBtn").disabled = !files.front;
-        showModel(job.model_url);
+        showModel(job.model_url, job.warning);
         refreshHistory();
       } else if (job.status === "failed") {
         clearInterval(polling);
@@ -268,15 +275,23 @@ function pollJob(id) {
   }, 1000);
 }
 
-function showModel(url) {
+function showModel(url, warning) {
   const box = el("viewerBox");
   if (customElements.get("model-viewer")) {
-    box.innerHTML = `<model-viewer src="${url}" camera-controls auto-rotate shadow-intensity="1" exposure="0.9"></model-viewer>`;
+    // tone-mapping="neutral" keeps baseColor textures true to the source
+    // instead of the darker filmic default.
+    box.innerHTML = `<model-viewer src="${url}" camera-controls auto-rotate shadow-intensity="1" exposure="0.9" tone-mapping="neutral"></model-viewer>`;
   } else {
     box.innerHTML = `<div class="viewer-empty">Preview unavailable offline — download the GLB below</div>`;
   }
+  const warn = el("resultWarning");
+  warn.textContent = warning ? "⚠ " + warning : "";
+  warn.style.display = warning ? "block" : "none";
   el("resultActions").style.display = "";
-  el("downloadLink").href = url;
+  const base = url.replace(/\.glb$/, "");
+  el("downloadGlb").href = base + ".glb";
+  el("downloadObj").href = base + ".obj";
+  el("downloadStl").href = base + ".stl";
 }
 
 async function refreshHistory() {
@@ -284,14 +299,23 @@ async function refreshHistory() {
     const jobs = await (await fetch("/api/jobs")).json();
     const body = el("historyBody");
     if (!jobs.length) return;
-    body.innerHTML = jobs.slice(0, 20).map((j) => `
+    body.innerHTML = jobs.slice(0, 20).map((j, i) => `
       <tr>
-        <td>${j.id}</td>
+        <td>${j.id}${j.warning ? ' <span class="st-queued" title="' + j.warning.replace(/"/g, "&quot;") + '">⚠</span>' : ""}</td>
         <td>${(j.views || []).join(", ")}</td>
         <td><span class="st-${j.status}">${j.status}</span></td>
-        <td>${j.status === "done" ? `<a href="${j.model_url}" download>GLB</a>
-             <a href="#" onclick="showModel('${j.model_url}');return false;">view</a>` : ""}</td>
+        <td>${j.status === "done" ? `<a href="#" data-view="${i}">view</a>
+             <a href="${j.model_url}" download>glb</a>
+             <a href="${j.model_url.replace(/\.glb$/, ".obj")}" download>obj</a>
+             <a href="${j.model_url.replace(/\.glb$/, ".stl")}" download>stl</a>` : ""}</td>
       </tr>`).join("");
+    body.querySelectorAll("a[data-view]").forEach((a) => {
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        const j = jobs[Number(a.dataset.view)];
+        showModel(j.model_url, j.warning);
+      });
+    });
   } catch (e) { /* ignore */ }
 }
 

@@ -13,6 +13,9 @@ from PIL import Image
 VIEW_NAMES = ("front", "back", "left", "right")
 
 # report(stage, progress 0..1, human-readable message)
+# The special stage "warning" records a persistent, non-fatal problem on the
+# job (e.g. texture painting failed and the untextured mesh was exported)
+# instead of updating stage/progress.
 ProgressFn = Callable[[str, float, str], None]
 
 

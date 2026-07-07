@@ -37,6 +37,7 @@ class Job:
     started_at: Optional[float] = None
     finished_at: Optional[float] = None
     error: Optional[str] = None
+    warning: Optional[str] = None
     model_url: Optional[str] = None
 
     def public(self) -> dict:
@@ -100,6 +101,10 @@ class JobManager:
             job.message = "Starting"
 
             def report(stage: str, progress: float, message: str) -> None:
+                if stage == "warning":
+                    job.warning = message
+                    logger.warning("[%s] %s", job.id, message)
+                    return
                 job.stage = stage
                 job.progress = round(min(max(progress, 0.0), 1.0), 3)
                 job.message = message

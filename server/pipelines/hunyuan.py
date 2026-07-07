@@ -48,6 +48,33 @@ def ensure_hy3dgen_importable(vendor_dir: Path) -> None:
     )
 
 
+def normalize_material_for_viewers(mesh) -> None:
+    """Make the painted texture actually visible in PBR viewers.
+
+    hy3dgen returns the textured mesh with a wavefront-style SimpleMaterial.
+    When trimesh converts that to glTF, two defaults conspire to render the
+    baked texture as near-black in <model-viewer> and other PBR renderers:
+    metallicFactor is left unset (the glTF spec defaults it to 1.0 — full
+    metal), and SimpleMaterial's default 40%-grey diffuse becomes a
+    baseColorFactor that multiplies the texture. Pin a matte, non-metallic,
+    untinted material instead.
+    """
+    from trimesh.visual.material import PBRMaterial, SimpleMaterial
+
+    visual = getattr(mesh, "visual", None)
+    material = getattr(visual, "material", None)
+    if material is None:
+        return
+    if isinstance(material, SimpleMaterial):
+        material = material.to_pbr()
+        visual.material = material
+    if isinstance(material, PBRMaterial):
+        material.metallicFactor = 0.0
+        material.roughnessFactor = 1.0
+        if material.baseColorTexture is not None:
+            material.baseColorFactor = [255, 255, 255, 255]
+
+
 class HunyuanPipeline:
     name = "hunyuan3d-2mv"
     description = "Tencent Hunyuan3D-2mv (multi-view conditioned, fp16, low-VRAM)"
@@ -229,14 +256,20 @@ class HunyuanPipeline:
                     "10+ minutes)",
                 )
                 mesh = paint(mesh, image=processed["front"])
+                try:
+                    normalize_material_for_viewers(mesh)
+                except Exception:
+                    logger.exception("Could not normalize the painted material")
                 if self.settings.device.startswith("cuda"):
                     torch.cuda.empty_cache()
+                report("texture", 0.9, "Texture painted")
             except Exception as e:
                 logger.exception("Texture stage failed; keeping untextured mesh")
                 report(
-                    "texture",
+                    "warning",
                     0.9,
-                    f"Texture stage failed ({e}) — exporting untextured mesh",
+                    f"Texture painting failed — exported the untextured mesh "
+                    f"instead. Cause: {e}",
                 )
 
         report("export", 0.95, "Exporting GLB")

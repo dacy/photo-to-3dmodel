@@ -12,6 +12,8 @@ from __future__ import annotations
 import argparse
 import io
 import logging
+import threading
+import zipfile
 from pathlib import Path
 from typing import Optional
 
@@ -147,17 +149,62 @@ def get_job(job_id: str) -> dict:
     return job.public()
 
 
-@app.get("/api/jobs/{job_id}/model.glb")
-def get_model(job_id: str) -> FileResponse:
+# The pipeline always writes model.glb; other formats are converted from it
+# on first request and cached in the job folder. The lock keeps concurrent
+# requests from converting the same model twice.
+_convert_lock = threading.Lock()
+
+
+def _export_model(glb_path: Path, fmt: str) -> Path:
+    import trimesh
+
+    out_dir = glb_path.parent
+    if fmt == "stl":
+        # STL carries geometry only (no texture / color) — that's the format.
+        out = out_dir / "model.stl"
+        if not out.exists():
+            trimesh.load(glb_path, force="mesh").export(str(out))
+        return out
+    # OBJ is a multi-file format (model.obj + material.mtl + texture image),
+    # so it's served as a zip.
+    out = out_dir / "model_obj.zip"
+    if not out.exists():
+        obj_dir = out_dir / "obj"
+        obj_dir.mkdir(exist_ok=True)
+        trimesh.load(glb_path, force="mesh").export(str(obj_dir / "model.obj"))
+        tmp = out.with_suffix(".zip.tmp")
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
+            for f in sorted(obj_dir.iterdir()):
+                zf.write(f, f.name)
+        tmp.rename(out)
+    return out
+
+
+@app.get("/api/jobs/{job_id}/model.{fmt}")
+def get_model(job_id: str, fmt: str) -> FileResponse:
+    if fmt not in ("glb", "obj", "stl"):
+        raise HTTPException(404, "Unknown format (glb, obj or stl)")
     job = manager.get(job_id)
     if job is None:
         raise HTTPException(404, "No such job")
-    path = manager.job_dir(job_id) / "model.glb"
-    if not path.exists():
+    glb = manager.job_dir(job_id) / "model.glb"
+    if not glb.exists():
         raise HTTPException(404, "Model not ready")
-    return FileResponse(
-        path, media_type="model/gltf-binary", filename=f"{job_id}.glb"
-    )
+    if fmt == "glb":
+        return FileResponse(
+            glb, media_type="model/gltf-binary", filename=f"{job_id}.glb"
+        )
+    try:
+        with _convert_lock:
+            path = _export_model(glb, fmt)
+    except Exception as e:
+        logger.exception("Conversion of %s to %s failed", job_id, fmt)
+        raise HTTPException(500, f"Conversion to {fmt} failed: {e}")
+    if fmt == "obj":
+        return FileResponse(
+            path, media_type="application/zip", filename=f"{job_id}_obj.zip"
+        )
+    return FileResponse(path, media_type="model/stl", filename=f"{job_id}.stl")
 
 
 def parse_args() -> argparse.Namespace:

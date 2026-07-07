@@ -104,7 +104,12 @@ uv sync          # core deps only (no PyTorch)
 | `POST /api/jobs` | Submit photos, returns job id (`202`) |
 | `GET /api/jobs/{id}` | Job status, stage, progress 0–1, message |
 | `GET /api/jobs/{id}/model.glb` | Download the finished model |
+| `GET /api/jobs/{id}/model.obj` | Same model as OBJ (zip: obj + mtl + texture) |
+| `GET /api/jobs/{id}/model.stl` | Same model as STL (geometry only, for printing) |
 | `GET /api/jobs` | Job history |
+
+Non-fatal problems (e.g. texture painting failed and the untextured mesh
+was exported) are reported in the job's `warning` field.
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/jobs \
