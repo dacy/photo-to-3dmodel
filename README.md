@@ -71,9 +71,18 @@ setup works. To also paint textures:
 This compiles two small CUDA/C++ extensions **locally for your GPU** (needs
 the CUDA Toolkit; on Windows also Visual Studio Build Tools with "Desktop
 development with C++"). Prebuilt community wheels are typically *not* built
-for RTX 20-series cards — local compilation is what makes them work. Then
-tick "Paint texture" in the UI. Expect texturing to take 10+ minutes on an
-8 GB card; the mesh is automatically decimated first (required — texture
+for RTX 20-series cards — local compilation is what makes them work.
+
+On Windows, `setup.bat --texture` runs a preflight first: it reads the CUDA
+version your installed PyTorch expects, finds the matching CUDA Toolkit and
+wires up `CUDA_HOME`/PATH for you, and locates the MSVC compiler via
+`vswhere` and loads `vcvars64` automatically — so the build works from a
+normal terminal (no "Developer Command Prompt" needed). If either the CUDA
+Toolkit or the C++ workload is genuinely missing, it prints exactly what to
+install and stops instead of failing deep inside the compiler.
+
+Then tick "Paint texture" in the UI. Expect texturing to take 10+ minutes on
+an 8 GB card; the mesh is automatically decimated first (required — texture
 VRAM scales with face count).
 
 ### Testing without a GPU (mock mode)
